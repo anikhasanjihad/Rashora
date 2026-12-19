@@ -1,0 +1,450 @@
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import React, {useEffect, useMemo, useState} from 'react';
+import {Image, Linking, View, findNodeHandle} from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
+import {useM3Colors} from '../../../theme/M3PaletteContext';
+import SkeletonLoader from '../../../components/Skeleton';
+import AppText from '../../../components/ui/Text';
+import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
+import {isTV} from '../../../lib/tv';
+import useTVNavigationStore from '../../../lib/zustand/tvNavigationStore';
+
+interface ContentOverviewProps {
+  backgroundImage?: string;
+  /** Sharp poster drawn in the header when the backdrop is a poster. */
+  headerPoster?: string;
+  genres?: string[];
+  inLibrary: boolean;
+  isLoading: boolean;
+  logo?: string;
+  onBack: () => void;
+  onOpenMenu?: () => void;
+  backButtonRef?: React.RefObject<View | null>;
+  onBackButtonLayout?: () => void;
+  onOpenStory?: () => void;
+  exploreRef?: React.RefObject<View | null>;
+  onOpenWeb?: () => void;
+  onSearchTitle: () => void;
+  onToggleLibrary: () => void;
+  onToggleSynopsis: () => void;
+  providerName: string;
+  rating?: string;
+  readMore: boolean;
+  runtime?: string;
+  synopsis: string;
+  synopsisLoading: boolean;
+  tags?: string[];
+  title?: string;
+  trailerUrl?: string;
+  year?: string;
+}
+
+import {TVFocusable} from '../../../components/tv';
+
+const HeaderIconButton = ({
+  icon,
+  label,
+  onPress,
+  focusRef,
+  onLayout,
+  preferredFocus = true,
+}: {
+  icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+  label: string;
+  onPress: () => void;
+  focusRef?: React.RefObject<View | null>;
+  onLayout?: () => void;
+  preferredFocus?: boolean;
+}) => {
+  const colors = useM3Colors();
+
+  return (
+    <TVFocusable
+      ref={focusRef}
+      onLayout={onLayout}
+      onFocus={() => {
+        if (isTV && focusRef?.current) {
+          const handle = findNodeHandle(focusRef.current);
+          if (handle) useTVNavigationStore.getState().setActiveScreenFocusHandle(handle);
+        }
+      }}
+      hasTVPreferredFocus={isTV && preferredFocus}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={{
+        alignItems: 'center',
+        height: 44,
+        justifyContent: 'center',
+        width: 44,
+      }}>
+      <MaterialCommunityIcons name={icon} size={28} color={colors.primary} />
+    </TVFocusable>
+  );
+};
+
+const InfoAction = ({
+  icon,
+  label,
+  onPress,
+  focusRef,
+  active = false,
+}: {
+  icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+  label: string;
+  onPress: () => void;
+  /** Accent-tints the icon, e.g. once the title is saved. */
+  active?: boolean;
+  focusRef?: React.RefObject<View | null>;
+}) => {
+  const colors = useM3Colors();
+
+  return (
+    <TVFocusable
+      ref={focusRef}
+      onFocus={() => {
+        if (isTV && focusRef?.current) {
+          const handle = findNodeHandle(focusRef.current);
+          if (handle) {
+            useTVNavigationStore.getState().setActiveScreenFocusHandle(handle);
+          }
+        }
+      }}
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={{
+        alignItems: 'center',
+        flex: 1,
+        justifyContent: 'flex-start',
+        minHeight: 76,
+        paddingHorizontal: 4,
+        paddingVertical: 8,
+      }}>
+      <MaterialCommunityIcons
+        name={icon}
+        size={28}
+        color={active ? colors.primary : '#FFFFFF'}
+      />
+      <AppText
+        role="labelMediumEmphasized"
+        numberOfLines={2}
+        style={{
+          color: colors.onSurfaceVariant,
+          marginTop: 9,
+          textAlign: 'center',
+        }}>
+        {label}
+      </AppText>
+    </TVFocusable>
+  );
+};
+
+const CompactChip = ({label}: {label: string}) => {
+  const colors = useM3Colors();
+
+  return (
+    <View
+      style={{
+        backgroundColor: '#171717',
+        borderRadius: 8,
+        paddingHorizontal: 9,
+        paddingVertical: 5,
+      }}>
+      <AppText role="labelMediumEmphasized" style={{color: colors.primary}}>
+        {label}
+      </AppText>
+    </View>
+  );
+};
+
+const ContentOverview = ({
+  headerPoster,
+  genres,
+  inLibrary,
+  isLoading,
+  logo,
+  onBack,
+  onOpenMenu,
+  backButtonRef,
+  onBackButtonLayout,
+  onOpenStory,
+  exploreRef,
+  onOpenWeb,
+  onSearchTitle,
+  onToggleLibrary,
+  onToggleSynopsis,
+  providerName,
+  rating,
+  readMore,
+  runtime,
+  synopsis,
+  synopsisLoading,
+  tags,
+  title,
+  trailerUrl,
+  year,
+}: ContentOverviewProps) => {
+  const insets = useSafeAreaInsets();
+  const colors = useM3Colors();
+  const focusBorderColor = useTVFocusBorderColor();
+  const [logoFailed, setLogoFailed] = useState(false);
+  const metadata = useMemo(
+    () =>
+      [year, runtime, ...(genres ?? []), ...(tags ?? [])]
+        .filter(Boolean)
+        .map(String)
+        .slice(0, 6),
+    [genres, runtime, tags, year],
+  );
+  const synopsisText =
+    synopsis.length > 240 && !readMore
+      ? `${synopsis.slice(0, 240)}...`
+      : synopsis;
+  const normalizedRating = rating?.replace(/\s*\/\s*10$/i, '').trim();
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [logo]);
+
+  return (
+    <View>
+      <View
+        style={{
+          height: 340,
+          overflow: 'hidden',
+          width: '100%',
+        }}>
+        <LinearGradient
+          colors={['rgba(0,0,0,0.38)', 'rgba(0,0,0,0.06)', colors.background]}
+          locations={[0, 0.45, 1]}
+          style={{
+            height: 340,
+            left: 0,
+            position: 'absolute',
+            right: 0,
+            top: 0,
+          }}
+        />
+
+        {headerPoster ? (
+          <View
+            pointerEvents="none"
+            style={{
+              alignItems: 'center',
+              bottom: 20,
+              left: 0,
+              position: 'absolute',
+              right: 0,
+              top: (isTV ? 42 : insets.top + 12) + 8,
+            }}>
+            <View
+              style={{
+                aspectRatio: 2 / 3,
+                borderRadius: 18,
+                elevation: 12,
+                height: '100%',
+                overflow: 'hidden',
+              }}>
+              <Image
+                source={{uri: headerPoster}}
+                resizeMode="cover"
+                resizeMethod="resize"
+                style={{height: '100%', width: '100%'}}
+              />
+              {/* Ticket stub: perforation line with a notch on each side. */}
+              <View
+                style={{
+                  borderColor: 'rgba(244,239,230,0.55)',
+                  borderStyle: 'dashed',
+                  borderTopWidth: 1.5,
+                  left: 14,
+                  position: 'absolute',
+                  right: 14,
+                  top: '72%',
+                }}
+              />
+              <View
+                style={{
+                  backgroundColor: colors.background,
+                  borderRadius: 10,
+                  height: 20,
+                  left: -10,
+                  position: 'absolute',
+                  top: '72%',
+                  marginTop: -10,
+                  width: 20,
+                }}
+              />
+              <View
+                style={{
+                  backgroundColor: colors.background,
+                  borderRadius: 10,
+                  height: 20,
+                  position: 'absolute',
+                  right: -10,
+                  top: '72%',
+                  marginTop: -10,
+                  width: 20,
+                }}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {onOpenMenu && (
+          <View style={{position: 'absolute', right: 18, top: isTV ? 42 : insets.top + 12, zIndex: 2}}>
+            <HeaderIconButton icon="dots-vertical" label="More options" onPress={onOpenMenu} preferredFocus={false} />
+          </View>
+        )}
+        <View
+          style={{
+            alignItems: 'center',
+            flexDirection: 'row',
+            left: 12,
+            position: 'absolute',
+            top: isTV ? 42 : insets.top + 12,
+          }}>
+          <HeaderIconButton
+            focusRef={backButtonRef}
+            onLayout={onBackButtonLayout}
+            icon="arrow-left"
+            label="Go back"
+            onPress={onBack}
+          />
+        </View>
+      </View>
+
+      <View style={{backgroundColor: colors.background, paddingHorizontal: 20}}>
+        <View
+          style={{
+            alignItems: 'flex-end',
+            flexDirection: 'row',
+            gap: 16,
+            justifyContent: 'space-between',
+          }}>
+          <View style={{flex: 1, minWidth: 0}}>
+            {isLoading ? (
+              <SkeletonLoader show height={38} width={190} marginVertical={0} />
+            ) : logo && !logoFailed ? (
+              <Image
+                source={{uri: logo}}
+                onError={() => setLogoFailed(true)}
+                resizeMode="contain"
+                resizeMethod="resize"
+                style={{height: 72, width: 240}}
+              />
+            ) : (
+              <AppText
+                role="headlineMediumEmphasized"
+                numberOfLines={2}
+                style={{color: colors.onBackground, fontWeight: '800', letterSpacing: -0.8}}>
+                {title || 'Unknown title'}
+              </AppText>
+            )}
+          </View>
+        </View>
+
+        {(normalizedRating || metadata.length > 0) ? (
+          <View style={{alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', marginTop: 12}}>
+            {normalizedRating ? (
+              <AppText role="labelLargeEmphasized" style={{color: '#F2C46D', marginRight: 10}}>
+                {'\u2605 ' + normalizedRating}
+              </AppText>
+            ) : null}
+            <AppText role="labelLarge" style={{color: colors.onSurfaceVariant, flexShrink: 1}}>
+              {metadata.join('  \u2022  ')}
+            </AppText>
+          </View>
+        ) : null}
+
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'flex-start',
+            marginHorizontal: -4,
+            marginTop: 14,
+          }}>
+          <InfoAction icon="magnify" label="Search" onPress={onSearchTitle} />
+          {onOpenStory ? null : trailerUrl ? (
+            <InfoAction
+              icon="movie-play-outline"
+              label="Trailer"
+              onPress={() => Linking.openURL(trailerUrl)}
+            />
+          ) : null}
+          <InfoAction
+            icon={inLibrary ? 'bookmark-check' : 'bookmark-plus-outline'}
+            label={inLibrary ? 'Saved' : 'Save'}
+            active={inLibrary}
+            onPress={onToggleLibrary}
+          />
+        </View>
+
+        <View style={{alignItems: 'center', flexDirection: 'row', gap: 6, marginTop: 6}}>
+          <View
+            style={{
+              borderBottomColor: 'transparent',
+              borderBottomWidth: 4,
+              borderLeftColor: colors.primary,
+              borderLeftWidth: 7,
+              borderTopColor: 'transparent',
+              borderTopWidth: 4,
+              height: 0,
+              width: 0,
+            }}
+          />
+          <AppText role="labelMediumEmphasized" numberOfLines={1} style={{color: colors.primary, flexShrink: 1}}>
+            {providerName}
+          </AppText>
+        </View>
+
+        {synopsisLoading ? (
+          <View style={{gap: 7, marginTop: 12}}>
+            <SkeletonLoader show height={18} width="100%" marginVertical={0} />
+            <SkeletonLoader show height={18} width="94%" marginVertical={0} />
+            <SkeletonLoader show height={18} width="72%" marginVertical={0} />
+          </View>
+        ) : (
+          <AppText
+            role="bodyLarge"
+            style={{
+              color: colors.onSurfaceVariant,
+              lineHeight: 24,
+              marginTop: 10,
+            }}>
+            {synopsisText}
+          </AppText>
+        )}
+        {!synopsisLoading && synopsis.length > 240 ? (
+          <TVFocusable
+            accessibilityRole="button"
+            accessibilityLabel={
+              readMore ? 'Show less synopsis' : 'Read more synopsis'
+            }
+            accessibilityState={{expanded: readMore}}
+            onPress={onToggleSynopsis}
+            borderRadius={8}
+            focusBorderColor={focusBorderColor}
+            style={{
+              minHeight: 44,
+              paddingVertical: 8,
+              paddingHorizontal: 4,
+              justifyContent: 'center',
+              alignSelf: 'flex-start',
+              flexShrink: 0,
+            }}>
+            <AppText
+              role="labelLargeEmphasized"
+              style={{color: colors.primary}}>
+              {readMore ? 'Show less' : 'Read more'}
+            </AppText>
+          </TVFocusable>
+        ) : null}
+
+      </View>
+    </View>
+  );
+};
+
+export default ContentOverview;
